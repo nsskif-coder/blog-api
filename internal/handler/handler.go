@@ -209,7 +209,6 @@ func (h *Handler) CreateComment(w http.ResponseWriter, r *http.Request, postID i
 
 	comment, err := h.storage.CreateComment(postID, userID, req.Text)
 	if err != nil {
-		// Исправление: если пост не найден, возвращаем 404, а не 400
 		if err.Error() == "post not found" {
 			respondError(w, http.StatusNotFound, "post not found")
 		} else {
@@ -230,5 +229,5 @@ func (h *Handler) GetComments(w http.ResponseWriter, r *http.Request, postID int
 	}
 
 	comments := h.storage.GetCommentsByPostID(postID)
-	respondJSON(w, http.StatusOK, comments) // Вернет [], а не null, благодаря правке в storage.go
+	respondJSON(w, http.StatusOK, comments)
 }

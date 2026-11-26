@@ -67,7 +67,7 @@ func main() {
 		} else if r.Method == http.MethodPost {
 			middleware.AuthMiddleware(h.CreatePost)(w, r)
 		} else {
-			http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+			respondError(w, http.StatusMethodNotAllowed, "method not allowed")
 		}
 	})
 	mux.HandleFunc("/api/posts", func(w http.ResponseWriter, r *http.Request) {
@@ -76,7 +76,7 @@ func main() {
 		} else if r.Method == http.MethodPost {
 			middleware.AuthMiddleware(h.CreatePost)(w, r)
 		} else {
-			http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+			respondError(w, http.StatusMethodNotAllowed, "method not allowed")
 		}
 	})
 
