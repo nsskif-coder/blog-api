@@ -2,11 +2,13 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -114,7 +116,7 @@ func main() {
 
 	// Ждём сигнала завершения
 	<-quit
-	fmt.Println("\n⏹  Shutting down server...")
+	fmt.Println("\n Shutting down server...")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -124,37 +126,58 @@ func main() {
 	}
 
 	appLogger.Stop()
-	fmt.Println("✅ Server stopped gracefully")
+	fmt.Println("Server stopped gracefully")
 }
 
 func routeHandler(w http.ResponseWriter, r *http.Request, h *handler.Handler) {
-	path := r.URL.Path
-	parts := strings.Split(strings.Trim(path, "/"), "/")
-
+	path := strings.Trim(r.URL.Path, "/")
+	parts := strings.Split(path, "/")
 
 	if len(parts) > 0 && parts[0] == "api" {
 		parts = parts[1:]
 	}
 
 	if len(parts) == 3 && parts[2] == "comments" {
+		postID, err := strconv.Atoi(parts[1])
+		if err != nil {
+			respondError(w, http.StatusBadRequest, "invalid post ID")
+			return
+		}
+
 		if r.Method == http.MethodGet {
-			h.GetComments(w, r)
+			h.GetComments(w, r, postID)
 		} else if r.Method == http.MethodPost {
-			middleware.AuthMiddleware(h.CreateComment)(w, r)
+			// Применяем middleware для POST-запроса
+			middleware.AuthMiddleware(func(w http.ResponseWriter, r *http.Request) {
+				h.CreateComment(w, r, postID)
+			})(w, r)
 		} else {
-			http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+			respondError(w, http.StatusMethodNotAllowed, "method not allowed")
 		}
 		return
 	}
 
 	if len(parts) == 2 {
+		postID, err := strconv.Atoi(parts[1])
+		if err != nil {
+			respondError(w, http.StatusBadRequest, "invalid post ID")
+			return
+		}
+
 		if r.Method == http.MethodGet {
-			h.GetPostByID(w, r)
+			h.GetPostByID(w, r, postID)
 		} else {
-			http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+			respondError(w, http.StatusMethodNotAllowed, "method not allowed")
 		}
 		return
 	}
 
-	http.Error(w, `{"error":"not found"}`, http.StatusNotFound)
+	respondError(w, http.StatusNotFound, "not found")
+}
+
+// хелпер для отправки JSON-ошибок
+func respondError(w http.ResponseWriter, status int, message string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(map[string]string{"error": message})
 }

@@ -55,6 +55,16 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Валидация
+	if !strings.Contains(req.Email, "@") || !strings.Contains(req.Email, ".") {
+		respondError(w, http.StatusBadRequest, "invalid email format")
+		return
+	}
+	if len(req.Password) < 6 {
+		respondError(w, http.StatusBadRequest, "password must be at least 6 characters")
+		return
+	}
+
 	hashedPassword, err := auth.HashPassword(req.Password)
 	if err != nil {
 		respondError(w, http.StatusInternalServerError, "failed to hash password")
@@ -67,7 +77,7 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	respondJSON(w, http.StatusCreated, user)
+	respondJSON(w, http.StatusCreated, user.ToPublic())
 }
 
 func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
@@ -79,6 +89,11 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	var req model.LoginRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		respondError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+
+	if req.Email == "" || req.Password == "" {
+		respondError(w, http.StatusBadRequest, "email and password are required")
 		return
 	}
 
@@ -101,12 +116,7 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 
 	response := model.LoginResponse{
 		Token: token,
-		User: model.User{
-			ID:        user.ID,
-			Username:  user.Username,
-			Email:     user.Email,
-			CreatedAt: user.CreatedAt,
-		},
+		User:  user.ToPublic(),
 	}
 
 	respondJSON(w, http.StatusOK, response)
@@ -148,7 +158,7 @@ func (h *Handler) CreatePost(w http.ResponseWriter, r *http.Request) {
 	respondJSON(w, http.StatusCreated, post)
 }
 
-//получение всех постов
+// получение всех постов
 func (h *Handler) GetPosts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		respondError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -160,35 +170,21 @@ func (h *Handler) GetPosts(w http.ResponseWriter, r *http.Request) {
 }
 
 // получение поста по ID
-func (h *Handler) GetPostByID(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) GetPostByID(w http.ResponseWriter, r *http.Request, postID int) {
 	if r.Method != http.MethodGet {
 		respondError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-
-	parts := strings.Split(r.URL.Path, "/")
-	if len(parts) < 3 {
-		respondError(w, http.StatusBadRequest, "post ID is required")
-		return
-	}
-
-	id, err := strconv.Atoi(parts[2])
-	if err != nil {
-		respondError(w, http.StatusBadRequest, "invalid post ID")
-		return
-	}
-
-	post, err := h.storage.GetPostByID(id)
+	post, err := h.storage.GetPostByID(postID)
 	if err != nil {
 		respondError(w, http.StatusNotFound, "post not found")
 		return
 	}
-
 	respondJSON(w, http.StatusOK, post)
 }
 
 // создание комментария (требуется авторизация)
-func (h *Handler) CreateComment(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) CreateComment(w http.ResponseWriter, r *http.Request, postID int) {
 	if r.Method != http.MethodPost {
 		respondError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
@@ -197,18 +193,6 @@ func (h *Handler) CreateComment(w http.ResponseWriter, r *http.Request) {
 	userID, _, ok := middleware.GetUserFromContext(r.Context())
 	if !ok {
 		respondError(w, http.StatusUnauthorized, "unauthorized")
-		return
-	}
-
-	parts := strings.Split(r.URL.Path, "/")
-	if len(parts) < 4 {
-		respondError(w, http.StatusBadRequest, "post ID is required")
-		return
-	}
-
-	postID, err := strconv.Atoi(parts[2])
-	if err != nil {
-		respondError(w, http.StatusBadRequest, "invalid post ID")
 		return
 	}
 
@@ -225,33 +209,26 @@ func (h *Handler) CreateComment(w http.ResponseWriter, r *http.Request) {
 
 	comment, err := h.storage.CreateComment(postID, userID, req.Text)
 	if err != nil {
-		respondError(w, http.StatusBadRequest, err.Error())
+		// Исправление: если пост не найден, возвращаем 404, а не 400
+		if err.Error() == "post not found" {
+			respondError(w, http.StatusNotFound, "post not found")
+		} else {
+			respondError(w, http.StatusBadRequest, err.Error())
+		}
 		return
 	}
 
-	h.logger.Log("user " + strconv.Itoa(userID) + " created comment on post " + strconv.Itoa(postID))
+	h.logger.Log("user " + strconv.Itoa(userID) + " created comment " + strconv.Itoa(comment.ID))
 
 	respondJSON(w, http.StatusCreated, comment)
 }
 
-func (h *Handler) GetComments(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) GetComments(w http.ResponseWriter, r *http.Request, postID int) {
 	if r.Method != http.MethodGet {
 		respondError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 
-	parts := strings.Split(r.URL.Path, "/")
-	if len(parts) < 4 {
-		respondError(w, http.StatusBadRequest, "post ID is required")
-		return
-	}
-
-	postID, err := strconv.Atoi(parts[2])
-	if err != nil {
-		respondError(w, http.StatusBadRequest, "invalid post ID")
-		return
-	}
-
 	comments := h.storage.GetCommentsByPostID(postID)
-	respondJSON(w, http.StatusOK, comments)
+	respondJSON(w, http.StatusOK, comments) // Вернет [], а не null, благодаря правке в storage.go
 }

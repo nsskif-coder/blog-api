@@ -13,10 +13,10 @@ import (
 type Storage struct {
 	mu       sync.RWMutex
 	dataDir  string
-	users    []model.User
+	users    []model.UserForStorage
 	posts    []model.Post
 	comments []model.Comment
-	
+
 	nextUserID    int
 	nextPostID    int
 	nextCommentID int
@@ -31,7 +31,7 @@ func NewStorage(dataDir string) (*Storage, error) {
 }
 
 func (s *Storage) loadFromFiles() error {
-	s.users = make([]model.User, 0)
+	s.users = make([]model.UserForStorage, 0)
 	s.posts = make([]model.Post, 0)
 	s.comments = make([]model.Comment, 0)
 
@@ -49,7 +49,7 @@ func (s *Storage) loadJSON(filename string, v interface{}) error {
 	filePath := s.dataDir + "/" + filename
 	data, err := os.ReadFile(filePath)
 	if err != nil {
-		return err 
+		return err
 	}
 	return json.Unmarshal(data, v)
 }
@@ -70,7 +70,7 @@ func (s *Storage) saveJSON(filename string, v interface{}) error {
 	return os.WriteFile(filePath, data, 0644)
 }
 
-func (s *Storage) CreateUser(username, email, password string) (*model.User, error) {
+func (s *Storage) CreateUser(username, email, password string) (*model.UserForStorage, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -83,11 +83,11 @@ func (s *Storage) CreateUser(username, email, password string) (*model.User, err
 		}
 	}
 
-	user := model.User{
+	user := model.UserForStorage{
 		ID:        s.nextUserID,
 		Username:  username,
 		Email:     email,
-		Password:  password, 
+		Password:  password,
 		CreatedAt: time.Now(),
 	}
 
@@ -97,7 +97,7 @@ func (s *Storage) CreateUser(username, email, password string) (*model.User, err
 	return &user, nil
 }
 
-func (s *Storage) GetUserByEmail(email string) (*model.User, error) {
+func (s *Storage) GetUserByEmail(email string) (*model.UserForStorage, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	for _, u := range s.users {
@@ -178,7 +178,7 @@ func (s *Storage) CreateComment(postID, authorID int, text string) (*model.Comme
 func (s *Storage) GetCommentsByPostID(postID int) []model.Comment {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	var result []model.Comment
+	result := make([]model.Comment, 0)
 	for _, c := range s.comments {
 		if c.PostID == postID {
 			result = append(result, c)

@@ -47,11 +47,21 @@ func ValidateToken(tokenString string) (int, string, error) {
 		return 0, "", err
 	}
 
-	if claims, ok := token.Claims.(jwt.MapClaims); ok && token.Valid {
-		userID := int(claims["user_id"].(float64))
-		username := claims["username"].(string)
-		return userID, username, nil
+	claims, ok := token.Claims.(jwt.MapClaims)
+	if !ok || !token.Valid {
+		return 0, "", fmt.Errorf("invalid token")
 	}
 
-	return 0, "", fmt.Errorf("invalid token")
+	userIDFloat, ok := claims["user_id"].(float64)
+	if !ok {
+		return 0, "", fmt.Errorf("invalid token claims: missing user_id")
+	}
+	userID := int(userIDFloat)
+
+	username, ok := claims["username"].(string)
+	if !ok {
+		return 0, "", fmt.Errorf("invalid token claims: missing username")
+	}
+
+	return userID, username, nil
 }

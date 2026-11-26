@@ -4,12 +4,30 @@ import (
 	"time"
 )
 
+type UserForStorage struct {
+	ID        int       `json:"id"`
+	Username  string    `json:"username"`
+	Email     string    `json:"email"`
+	Password  string    `json:"password"` // пароль в файл
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// модель для API (без пароля)
 type User struct {
 	ID        int       `json:"id"`
 	Username  string    `json:"username"`
 	Email     string    `json:"email"`
-	Password  string    `json:"-"` // "-" значит, что пароль не попадет в JSON-ответ
 	CreatedAt time.Time `json:"created_at"`
+}
+
+// Метод конвертации между ними /\
+func (u *UserForStorage) ToPublic() User {
+	return User{
+		ID:        u.ID,
+		Username:  u.Username,
+		Email:     u.Email,
+		CreatedAt: u.CreatedAt,
+	}
 }
 
 type RegisterRequest struct {
