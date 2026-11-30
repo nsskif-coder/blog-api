@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -73,9 +74,10 @@ func (s *Storage) saveJSON(filename string, v interface{}) error {
 func (s *Storage) CreateUser(username, email, password string) (*model.UserForStorage, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	email = strings.ToLower(strings.TrimSpace(email))
 
 	for _, u := range s.users {
-		if u.Email == email {
+		if strings.ToLower(u.Email) == email {
 			return nil, fmt.Errorf("user with this email already exists")
 		}
 		if u.Username == username {
@@ -100,8 +102,10 @@ func (s *Storage) CreateUser(username, email, password string) (*model.UserForSt
 func (s *Storage) GetUserByEmail(email string) (*model.UserForStorage, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	email = strings.ToLower(strings.TrimSpace(email))
+
 	for _, u := range s.users {
-		if u.Email == email {
+		if strings.ToLower(u.Email) == email {
 			return &u, nil
 		}
 	}
