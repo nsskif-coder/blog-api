@@ -3,40 +3,36 @@ package logger
 import (
 	"fmt"
 	"os"
+	"sync"
 	"time"
 )
 
 type Logger struct {
 	channel chan string
-	done    chan bool
+	wg      sync.WaitGroup
 }
 
 func NewLogger() *Logger {
 	return &Logger{
 		channel: make(chan string, 100), // Буф. канал
-		done:    make(chan bool),
 	}
 }
 
 func (l *Logger) Start() {
+	l.wg.Add(1)
 	go func() {
-		for {
-			select {
-			case message := <-l.channel:
-				delay := time.Duration(1+int(time.Now().UnixNano()%2)) * time.Second
-				time.Sleep(delay)
+		defer l.wg.Done()
+		for message := range l.channel {
+			delay := time.Duration(1+int(time.Now().UnixNano()%2)) * time.Second
+			time.Sleep(delay)
 
-				if err := l.writeToFile(message); err != nil {
-					fmt.Printf("Error writing to log file: %v\n", err)
-				}
-
-				fmt.Printf("[LOG] %s\n", message)
-
-			case <-l.done:
-				fmt.Println("Logger stopped gracefully")
-				return
+			if err := l.writeToFile(message); err != nil {
+				fmt.Printf("Error writing to log file: %v\n", err)
 			}
+
+			fmt.Printf("[LOG] %s\n", message)
 		}
+		fmt.Println("Logger stopped gracefully")
 	}()
 }
 
@@ -61,5 +57,6 @@ func (l *Logger) Log(message string) {
 }
 
 func (l *Logger) Stop() {
-	l.done <- true
+	close(l.channel)
+	l.wg.Wait()
 }

@@ -86,6 +86,9 @@ func main() {
 	mux.HandleFunc("/api/posts/", func(w http.ResponseWriter, r *http.Request) {
 		routeHandler(w, r, h)
 	})
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		respondError(w, http.StatusNotFound, "not found")
+	})
 
 	// Конфигурация сервера
 	host := os.Getenv("SERVER_HOST")
